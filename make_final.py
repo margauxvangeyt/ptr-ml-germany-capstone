@@ -104,9 +104,11 @@ md(r"""
 ---
 # Part A. Replication of Vogt (2025)
 
-Vogt (2025, *Real Estate Management and Valuation* 33(3), 36–48) explains the price-to-rent ratio of 18 advanced economies since 1870 with boosted regression trees and interprets the model with partial dependence and Shapley values. Reported results: boosted trees out-of-sample R² **0.48** (in-sample 0.75), random forest 0.42, neural net 0.40, OLS 0.04. The test set is about 20% of observations, drawn as whole countries.
+Vogt (2025, *Real Estate Management and Valuation* 33(3), 36–48) explains the price-to-rent ratio of 18 advanced economies since 1870 with boosted regression trees and interprets the model with partial dependence and Shapley values. Reported results: boosted trees out-of-sample R² **0.48** (in-sample 0.75), random forest 0.42, neural net 0.40, OLS 0.04. The test set is about 20% of observations, drawn as whole countries. **The paper's target is the raw PTR level**; only the features are standardised by country (the paper reports that dropping this feature standardisation gives an in-sample R² above 0.9 and an out-of-sample R² of about 0.3).
 
 **Faithful elements:** same data (JST, which includes the rental yield, PTR = 1 / yield), the same feature families (5- and 20-year real price and rent growth, variance of Holt-detrended real house prices, rent and wage growth variances, dividend yield, real bill rate and its path), country-wise standardisation of features, removal of observations beyond 2.5 IQR from the median, scikit-learn gradient boosting with 1,000 trees, depth 3 and learning rate 0.01, a cross-validated grid, and a country-held-out test set.
+
+**My change, reported separately:** I also standardise the *target* within each country (PTR as a z-score of the country's own history). This is not in the paper. Both versions are shown side by side below, and the diagnostics that follow use the within-country target.
 
 **Choices the paper leaves open, made explicit here:** Holt smoothing parameters (α = 0.3, β = 0.1, one-sided recursion), 20-year rolling windows for "experienced" variances, and the dividend yield and bill rate taken directly from JST. Because a single random draw of test countries is fragile, the test is repeated over **20 random country splits**.
 """)
@@ -203,25 +205,29 @@ if FAST and cache_z.exists() and cache_raw.exists():
     print("FAST mode: loaded the cached replication splits from results/")
 else:
     t0 = time.time()
-    rep_z = country_split_experiment("ptr_z")      # target standardised within country (paper's Fig. 2 convention)
-    rep_raw = country_split_experiment("ptr")      # raw PTR level
+    rep_z = country_split_experiment("ptr_z")      # my variant: target standardised within country (not in the paper)
+    rep_raw = country_split_experiment("ptr")      # the paper's target: raw PTR level
     rep_z.to_csv(cache_z, index=False); rep_raw.to_csv(cache_raw, index=False)
     print(f"Replication splits: {time.time()-t0:.0f}s")
 paper = pd.Series({"Boosted trees": 0.48, "Random forest": 0.42, "Neural net": 0.40, "OLS": 0.04})
+band = lambda r: r.groupby("model").OOS.apply(lambda s: f"{s.quantile(.05):.2f} to {s.quantile(.95):.2f}")
 tabA = pd.DataFrame({
-    "Paper OOS R²": paper,
-    "Replication OOS R² (median of 20 splits)": rep_z.groupby("model").OOS.median(),
-    "5th–95th pct": rep_z.groupby("model").OOS.apply(lambda s: f"{s.quantile(.05):.2f} to {s.quantile(.95):.2f}"),
-    "In-sample R²": rep_z.groupby("model").IS.median(),
-    "OOS R², raw PTR target": rep_raw.groupby("model").OOS.median()}).loc[paper.index]
+    "Paper OOS R² (raw PTR)": paper,
+    "Raw PTR (paper's target): OOS R², median of 20 splits": rep_raw.groupby("model").OOS.median(),
+    "Raw PTR: 5th–95th pct": band(rep_raw),
+    "Raw PTR: in-sample R²": rep_raw.groupby("model").IS.median(),
+    "Within-country PTR (my variant): OOS R², median": rep_z.groupby("model").OOS.median(),
+    "Within-country: 5th–95th pct": band(rep_z),
+    "Within-country: in-sample R²": rep_z.groupby("model").IS.median()}).loc[paper.index]
 tabA.to_csv(OUT / "A1_replication.csv"); tabA.round(2)
 """)
 code(r"""
-fig, ax = plt.subplots(figsize=(8, 4))
-sns.boxplot(data=rep_z, x="model", y="OOS", order=paper.index, color="#cfd8e3", ax=ax)
+both = pd.concat([rep_raw.assign(Target="Raw PTR (paper's target)"), rep_z.assign(Target="Within-country PTR (my variant)")])
+fig, ax = plt.subplots(figsize=(9, 4))
+sns.boxplot(data=both, x="model", y="OOS", hue="Target", order=paper.index, palette=["#cfd8e3", "#8fa9c4"], ax=ax)
 ax.scatter(range(4), paper.values, color=ORANGE, zorder=5, s=70, label="Vogt (2025), single split")
 ax.axhline(0, color="k", lw=.8); ax.set(xlabel=None, ylabel="Out-of-sample R², held-out countries",
-                                         title="Replication: OOS R² across 20 random country splits"); ax.legend()
+                                         title="Replication: OOS R² across 20 random country splits"); ax.legend(fontsize=8)
 savefig("A1_replication_r2")
 """)
 code(r"""
@@ -439,16 +445,23 @@ def backtest(res, signal, top=TOP_Q, buffer=None, cost_mult=1.0):
     return bt
 
 def max_dd(x): w = (1 + x).cumprod(); return (w / w.cummax() - 1).min()
+# 3-month Euribor, annual average (%), by return year: ECB (2015-2023) and global-rates.com (2024-2025)
+EURIBOR3M = {2015: -0.020, 2016: -0.265, 2017: -0.329, 2018: -0.322, 2019: -0.357, 2020: -0.427, 2021: -0.549,
+             2022: 0.348, 2023: 3.433, 2024: 3.572, 2025: 2.178}
 def perf(bt):
     ex, en, to = bt.excess, bt.excess_net, bt.turnover.iloc[1:].mean()
+    rf = pd.Series(bt.index + 1 + LAG, index=bt.index).map(EURIBOR3M) / 100   # signal year t earns the return of t+1+LAG
+    net = bt.port - bt.cost; xs, xm = net - rf, bt.market - rf
     return {"Portfolio return": bt.port.mean(), "Market return": bt.market.mean(), "Excess gross": ex.mean(),
-            "Excess net": en.mean(), "IR net": en.mean() / en.std(ddof=1), "Max DD (net excess)": max_dd(en),
+            "Excess net": en.mean(), "Volatility (net return)": net.std(ddof=1), "Sharpe net": xs.mean() / xs.std(ddof=1),
+            "Market volatility": bt.market.std(ddof=1), "Market Sharpe": xm.mean() / xm.std(ddof=1),
+            "IR net": en.mean() / en.std(ddof=1), "Max DD (net excess)": max_dd(en),
             "Turnover": to, "Break-even round-trip cost": ex.mean() / to if to > 0 else np.nan, "Years": len(bt)}
 
 def perf_table(res, signals, **kw):
     return pd.DataFrame({s: perf(backtest(res, s, **kw)) for s in signals}).T
 
-FMT = {c: "{:.2%}" for c in ["Portfolio return", "Market return", "Excess gross", "Excess net", "Max DD (net excess)", "Turnover", "Break-even round-trip cost"]} | {"IR net": "{:.2f}", "Years": "{:.0f}"}
+FMT = {c: "{:.2%}" for c in ["Portfolio return", "Market return", "Excess gross", "Excess net", "Volatility (net return)", "Market volatility", "Max DD (net excess)", "Turnover", "Break-even round-trip cost"]} | {"Sharpe net": "{:.2f}", "Market Sharpe": "{:.2f}", "IR net": "{:.2f}", "Years": "{:.0f}"}
 tabB2 = pd.concat({"Strict top 20%": perf_table(oos, SIGNALS), "With 40% holding buffer": perf_table(oos, SIGNALS, buffer=BUFFER)})
 tabB2.to_csv(OUT / "B2_backtest_county.csv"); tabB2.style.format(FMT)
 """)
@@ -661,8 +674,8 @@ print("Rent-growth forecast, rank IC:", round(ok.groupby("year").apply(lambda d:
 tabC = pd.DataFrame(rows); tabC.to_csv(OUT / "C1_ml_search.csv", index=False)
 best = tabC.sort_values("Excess net", ascending=False).head(8)
 print(f"{tabC.Variant.nunique()} variants x 2 portfolio rules = {len(tabC)} backtests. Top 8 by net excess return:")
-best[["Round", "Variant", "Rule", "Rank IC", "Excess gross", "Excess net", "IR net", "Turnover"]].style.format(
-    {"Rank IC": "{:.3f}", "Excess gross": "{:.2%}", "Excess net": "{:.2%}", "IR net": "{:.2f}", "Turnover": "{:.0%}"})
+best[["Round", "Variant", "Rule", "Rank IC", "Excess gross", "Excess net", "Sharpe net", "IR net", "Turnover"]].style.format(
+    {"Rank IC": "{:.3f}", "Excess gross": "{:.2%}", "Excess net": "{:.2%}", "Sharpe net": "{:.2f}", "IR net": "{:.2f}", "Turnover": "{:.0%}"})
 """)
 code(r"""
 fig, ax = plt.subplots(figsize=(9, 5.5))
@@ -766,7 +779,7 @@ md(r"""
 ---
 # Summary of findings (fill in from the tables above)
 
-* **Replication.** Vogt's out-of-sample fit is reproduced for *within-country* PTR dynamics. Linear models do about as well, results depend heavily on which countries are held out, and *levels* across countries are not predictable.
+* **Replication.** On the paper's own target (raw PTR, held-out countries) the out-of-sample fit is not reproduced; it is reproduced only after standardising PTR within each country, which is my change. Linear models do about as well, results depend heavily on which countries are held out, and *levels* across countries are not predictable.
 * **Extension.** ML forecasts rank German regions' future relative returns significantly (positive rank IC in every year), but their gross edge is smaller than the simple yield rule's and is consumed by turnover. With German round-trip costs of about 10–13% (about 12% at the average transfer tax), the PTR rule with a holding buffer delivers the best net excess return.
 * **ML search.** No variant (covariates, losses, value-trap veto, smoothing, cost-aware ranking, structured rent-growth forecasts) beats the PTR rule net of costs. Rent growth is not predictable across postcodes.
 * **Limitations.** Index (not investable) returns; hedonic smoothing and estimation noise; only around 7–9 out-of-sample years; today's transfer-tax rates; the AHS vintage re-estimates history.

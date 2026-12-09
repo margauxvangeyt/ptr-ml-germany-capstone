@@ -4,8 +4,8 @@
 
 AI for Finance capstone (IE Master in Finance, Prof. Josep Gisbert), Type B: replication and extension.
 
-* **Part A, replication:** Vogt (2025, *Real Estate Management and Valuation* 33(3)) on the Jordà–Schularick–Taylor Macrohistory database (18 countries, 1870–2020; 16 have complete features), with Session 12 diagnostics: overfitting gap, residual pictures, structural break.
-* **Part B, extension:** an ML regional allocation signal for German housing (401 counties, AHS price and rent levels 2007–2025), evaluated net of German transaction costs against the simple high-rental-yield (PTR) rule, with Session 3 diagnostics: depth validation curve, permutation importance, grouped Shapley values.
+* **Part A, replication:** Vogt (2025, *Real Estate Management and Valuation* 33(3)) on the Jordà–Schularick–Taylor Macrohistory database (18 countries, 1870–2020; 16 have complete features), reported on two targets side by side: the paper's raw PTR level (the headline R² does not reproduce) and my within-country standardised PTR (not in the paper), plus diagnostics: overfitting gap, residual pictures, structural break.
+* **Part B, extension:** an ML regional allocation signal for German housing (401 counties, AHS price and rent levels 2007–2025), evaluated net of German transaction costs against the simple high-rental-yield (PTR) rule, with volatility and Sharpe ratio (over 3-month Euribor) for every signal, and diagnostics: depth validation curve, permutation importance, grouped Shapley values.
 * **Part C:** a pre-declared, fully reported search for an ML edge on ~8,200 postcodes (22 variants × 2 portfolio rules).
 * **Part D:** robustness checks: operating costs, index noise, regimes, cost multipliers, block-bootstrap confidence intervals, and k-means market types chosen with the elbow, silhouette and scree checks from Session 4 (the rule re-tested within each type).
 
