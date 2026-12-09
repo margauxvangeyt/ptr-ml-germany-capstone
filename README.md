@@ -20,7 +20,7 @@ In Colab, the first cell clones this repository so the notebook finds `data/` an
 
 | Data | Source | Notes |
 |---|---|---|
-| JST Macrohistory R6 | macrohistory.net (`JSTdatasetR6.xlsx`) | Downloaded at run time. `data/jst_r6_vogt.csv` is the same R6 release restricted to the columns used, as a fallback if the site is unreachable. Cite Jordà, Schularick & Taylor (2017). |
+| JST Macrohistory R6 | macrohistory.net (`JSTdatasetR6.xlsx`) | Downloaded at run time. `data/jst_r6_vogt.csv` holds all 2,718 rows of the same R6 file (sha256 c1bb91fe…) restricted to the columns used, as a fallback if the site is unreachable; both paths give the same results. Cite Jordà, Schularick & Taylor (2017). |
 | AHS indices, 2026 edition | github.com/Ahlfeldt/AHS2023-toolkit (`APPLICATIONS/DATA/OUTPUT/2026`) | County and postcode price (EUR/m²) and rent (EUR/m²/month) levels. Cite Ahlfeldt, Heblich & Seidel (2023), RSUE 98. |
 | Postcode covariates | same repository (`APPLICATIONS/DATA/INPUT`) | Income 2005/06, distance to CBD, settlement type, NDVI, tree cover, photo density. |
 

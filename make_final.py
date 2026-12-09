@@ -114,7 +114,7 @@ code(r"""
 JST_URL = "https://www.macrohistory.net/app/download/9834512569/JSTdatasetR6.xlsx"
 try:
     jst = pd.read_excel(download(JST_URL, "JSTdatasetR6.xlsx"))
-except Exception as e:  # fallback: column subset cached from the same R6 file
+except Exception as e:  # fallback: all rows of the R6 file, restricted to the columns used (identical results)
     print(f"JST download unavailable ({type(e).__name__}): using the cached R6 subset data/jst_r6_vogt.csv")
     jst = pd.read_csv(DATA / "jst_r6_vogt.csv")
 jst = jst.sort_values(["iso", "year"]).reset_index(drop=True)
