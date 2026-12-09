@@ -720,6 +720,18 @@ for s in ["High yield", "Ensemble", "Gradient boosting"]:
 tabD = pd.DataFrame(rob); tabD.to_csv(OUT / "D1_robustness.csv", index=False)
 tabD.pivot(index="Check", columns="Signal", values="Excess net").style.format("{:.2%}")
 """)
+md(r"""
+**Holding-buffer sensitivity.** The 40% buffer was fixed before any backtest and never tuned. To show the result does not hinge on that one number, every county signal is re-run with no buffer and with 30%, 40% and 50% buffers (all reported, whatever they show).
+""")
+code(r"""
+buf = []
+for lab, bu in [("No buffer", None), ("30%", 0.30), ("40% (main)", 0.40), ("50%", 0.50)]:
+    for s in SIGNALS:
+        p = perf(backtest(oos, s, buffer=bu))
+        buf.append({"Buffer": lab, "Signal": s, **p})
+tabBuf = pd.DataFrame(buf); tabBuf.to_csv(OUT / "D4_buffer_sensitivity.csv", index=False)
+tabBuf.pivot(index="Signal", columns="Buffer", values="Excess net")[["No buffer", "30%", "40% (main)", "50%"]].style.format("{:+.2%}")
+""")
 code(r"""
 def block_boot(x, n=5000, block=2, seed=SEED):
     rng = np.random.default_rng(seed); x = np.asarray(x); T = len(x); means = []
