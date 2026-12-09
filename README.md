@@ -1,0 +1,39 @@
+# Does machine learning beat the price-to-rent ratio?
+
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/margauxvangeyt/ptr-ml-germany-capstone/blob/main/capstone.ipynb)
+
+AI for Finance capstone (IE Master in Finance, Prof. Josep Gisbert), Type B: replication and extension.
+
+* **Part A, replication:** Vogt (2025, *Real Estate Management and Valuation* 33(3)) on the Jordà–Schularick–Taylor Macrohistory database (18 countries, 1870–2020; 16 have complete features), with Session 12 diagnostics: overfitting gap, residual pictures, structural break.
+* **Part B, extension:** an ML regional allocation signal for German housing (401 counties, AHS price and rent levels 2007–2025), evaluated net of German transaction costs against the simple high-rental-yield (PTR) rule, with Session 3 diagnostics: depth validation curve, permutation importance, grouped Shapley values.
+* **Part C:** a pre-declared, fully reported search for an ML edge on ~8,200 postcodes (22 variants × 2 portfolio rules).
+* **Part D:** robustness checks: operating costs, index noise, regimes, cost multipliers, block-bootstrap confidence intervals, and k-means market types chosen with the elbow, silhouette and scree checks from Session 4 (the rule re-tested within each type).
+
+## Reproduce
+
+```bash
+pip install -r requirements.txt
+jupyter nbconvert --to notebook --execute capstone.ipynb   # or: click the Colab badge above, Runtime → Run all
+```
+
+In Colab, the first cell clones this repository so the notebook finds `data/` and `results/`. A full run takes about 20 minutes on a 4-core laptop and about 30 to 45 minutes on free Google Colab (2 cores). About two thirds of that is the Part A replication (2 targets x 20 country splits x 4 models). Setting `FAST = True` in the setup cell (section 0) loads those splits from `results/A1_splits_ptr_z.csv` and `results/A1_splits_ptr_raw.csv` instead of refitting them, which gives identical numbers in roughly a third of the time. The default, `FAST = False`, reproduces everything from scratch. Either way, the notebook downloads all data from the original sources into `data/`, prints SHA-256 checksums, and writes every table to `results/` and every figure to `figures/`. Seeds are fixed (`SEED = 42`).
+
+| Data | Source | Notes |
+|---|---|---|
+| JST Macrohistory R6 | macrohistory.net (`JSTdatasetR6.xlsx`) | Downloaded at run time. `data/jst_r6_vogt.csv` is the same R6 release restricted to the columns used, as a fallback if the site is unreachable. Cite Jordà, Schularick & Taylor (2017). |
+| AHS indices, 2026 edition | github.com/Ahlfeldt/AHS2023-toolkit (`APPLICATIONS/DATA/OUTPUT/2026`) | County and postcode price (EUR/m²) and rent (EUR/m²/month) levels. Cite Ahlfeldt, Heblich & Seidel (2023), RSUE 98. |
+| Postcode covariates | same repository (`APPLICATIONS/DATA/INPUT`) | Income 2005/06, distance to CBD, settlement type, NDVI, tree cover, photo density. |
+
+## Design choices that matter
+
+* **No look-ahead:** a signal formed with year-*t* data earns the return of year *t*+2 (one-year publication lag). Walk-forward training only uses targets realised by the decision date (an embargo of horizon + lag years). Section B.2 shows that ignoring the lag more than doubles the rank IC and fakes a profit.
+* **Costs:** buy side = state transfer tax (3.5–6.5%) + notary 2% + agent 3.57%; sell side 1%.
+* **Multiple testing:** every Part C variant is reported in `results/C1_ml_search.csv`, with the round in which it was added.
+
+## Course material used
+
+Session 2 lab (pipelines, regularised linear models, ensembles) · Session 3 NYC lab (benchmarks, validation curve, chronological model selection, permutation importance, partial dependence, grouped Shapley values) · Session 4 lab (k-means, elbow, silhouette, PCA) · Session 5 lecture (look-ahead bias, embargo, backtest overfitting) · Session 12 lab (residual diagnostics, structural breaks, walk-forward test, benchmarks first, train/validation/test).
+
+## Files
+
+`capstone.ipynb` (the whole analysis) · `make_final.py` (generates the notebook from source) · `results/*.csv` (all tables) · `figures/*.png` (all figures) · `data/jst_r6_vogt.csv` (JST fallback subset).
