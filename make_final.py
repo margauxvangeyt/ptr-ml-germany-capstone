@@ -61,10 +61,10 @@ import shap
 
 warnings.filterwarnings("ignore")
 SEED = 42
-# FAST = True loads the cached replication splits in results/ (A1_splits_*.csv) instead of refitting
-# 2 x 20 country splits x 4 models, the slowest step (about two thirds of the runtime). Numbers are identical.
-# Leave False to reproduce everything from scratch.
-FAST = False
+# FAST = True (default) loads the cached replication splits in results/ (A1_splits_*.csv) instead of refitting
+# 2 x 20 country splits x 4 models, the slowest step (about 25-40 minutes on free Colab). Numbers are identical.
+# Set FAST = False to refit the replication from scratch (progress is printed after every split).
+FAST = True
 FIG, DATA, OUT = Path("figures"), Path("data"), Path("results")
 for p in (FIG, DATA, OUT): p.mkdir(exist_ok=True)
 sns.set_theme(style="whitegrid", context="notebook")
@@ -166,15 +166,17 @@ VZ = [c + "_z" for c in VF]
 code(r"""
 def vogt_models():
     bt_grid = GridSearchCV(GradientBoostingRegressor(learning_rate=0.01, random_state=SEED),
-                           {"n_estimators": [500, 1000], "max_depth": [2, 3]}, cv=GroupKFold(5), scoring="r2")
+                           {"n_estimators": [500, 1000], "max_depth": [2, 3]}, cv=GroupKFold(5), scoring="r2",
+                           n_jobs=-1)  # parallel over grid points and folds: same fits, same numbers, faster
     return {"Boosted trees": bt_grid,
             "Random forest": RandomForestRegressor(n_estimators=500, min_samples_leaf=5, random_state=SEED, n_jobs=-1),
             "Neural net": MLPRegressor(hidden_layer_sizes=(32, 16), alpha=1e-2, max_iter=3000, early_stopping=True, random_state=SEED),
             "OLS": LinearRegression()}
 
 def country_split_experiment(target, n_splits=20, n_test=4):
-    rng = np.random.default_rng(SEED); countries = sorted(v.iso.unique()); rows = []
+    rng = np.random.default_rng(SEED); countries = sorted(v.iso.unique()); rows = []; t0 = time.time()
     for k in range(n_splits):
+        print(f"  {target}: split {k+1}/{n_splits}, {time.time()-t0:.0f}s elapsed", flush=True)
         test_c = rng.choice(countries, n_test, replace=False)
         tr, te = v[~v.iso.isin(test_c)], v[v.iso.isin(test_c)]
         for name, m in vogt_models().items():
@@ -185,6 +187,13 @@ def country_split_experiment(target, n_splits=20, n_test=4):
     return pd.DataFrame(rows)
 
 cache_z, cache_raw = OUT / "A1_splits_ptr_z.csv", OUT / "A1_splits_ptr_raw.csv"
+if FAST:  # fetch the cached splits from the public repository if they are not on disk
+    for p in (cache_z, cache_raw):
+        if not p.exists():
+            try:
+                p.write_bytes(urlopen("https://raw.githubusercontent.com/margauxvangeyt/ptr-ml-germany-capstone/main/results/" + p.name, timeout=60).read())
+            except Exception as e:
+                print(f"Could not fetch {p.name} ({type(e).__name__}): refitting instead")
 if FAST and cache_z.exists() and cache_raw.exists():
     rep_z, rep_raw = pd.read_csv(cache_z), pd.read_csv(cache_raw)
     print("FAST mode: loaded the cached replication splits from results/")
