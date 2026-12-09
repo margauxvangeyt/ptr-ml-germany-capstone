@@ -37,10 +37,14 @@ if not Path("data/jst_r6_vogt.csv").exists():
 print("Working directory:", os.getcwd())
 """)
 code(r"""
-import subprocess, sys, importlib.util
+import subprocess, sys, importlib.util, importlib.metadata
 for pkg in ["shap", "openpyxl"]:
     if importlib.util.find_spec(pkg) is None:
         subprocess.check_call([sys.executable, "-m", "pip", "install", "-q", pkg])
+# Tree ensembles give slightly different fits across scikit-learn releases; the reported results use 1.9.1.
+SKLEARN = "1.9.1"
+if importlib.metadata.version("scikit-learn") != SKLEARN:
+    subprocess.check_call([sys.executable, "-m", "pip", "install", "-q", f"scikit-learn=={SKLEARN}"])
 
 import hashlib, time, warnings
 from pathlib import Path
@@ -119,7 +123,7 @@ print(jst.shape, "countries:", jst.iso.nunique(), "years:", jst.year.min(), "–
 code(r"""
 j = jst.copy(); g = j.groupby("iso")
 j["ptr"] = 1 / j.housing_rent_yd
-j["infl"] = g.cpi.pct_change()
+j["infl"] = g.cpi.pct_change(fill_method=None)  # no gap filling: same result on pandas 2 and 3
 j["rent_idx"] = j.housing_rent_yd * j.hpnom            # rent index implied by yield x price index
 j["real_p"], j["real_r"], j["real_w"] = j.hpnom / j.cpi, j.rent_idx / j.cpi, j.wage / j.cpi
 g = j.groupby("iso")
@@ -127,7 +131,7 @@ ann = lambda s, k: (s / s.shift(k)) ** (1 / k) - 1
 for v, n in [("real_p", "p"), ("real_r", "r")]:
     for k in (5, 20):
         j[f"g_{n}{k}"] = g[v].transform(lambda s: ann(s, k))
-j["dw"], j["dr"] = g.real_w.pct_change(), g.real_r.pct_change()
+j["dw"], j["dr"] = g.real_w.pct_change(fill_method=None), g.real_r.pct_change(fill_method=None)
 
 def holt_resid(s, a=0.3, b=0.1):
     # one-sided Holt (double exponential) smoothing of log real prices; residual = surprise vs trend
@@ -312,14 +316,16 @@ def load_ahs(level):  # level: COUNTY or PLZ
 FEATURES = ["log_ptr", "ptr_vs_own_hist", "ptr_vs_nat", "price_vs_nat", "gross_yield", "dP1", "dP3", "dR1", "dR3",
             "d_logptr3", "ret_1y", "log_obs", "index_noise", "x_km", "y_km", "east"]
 
+EAST_STATES = ["12", "13", "14", "15", "16"]  # Brandenburg, Mecklenburg-Vorpommern, Saxony, Saxony-Anhalt, Thuringia
+
 def build_panel(df, opex=OPEX, state_from_id=True):
     df = df.copy(); g = df.groupby("rid")
     df["state"] = df.rid.str[:2] if state_from_id else "XX"
-    df["east"] = (df.state.isin(["12", "13", "14", "15", "16"]) if state_from_id else df.target_x > 700_000).astype(int)
+    df["east"] = df.state.isin(EAST_STATES).astype(int)  # postcodes: set from the nearest county after loading
     df["ptr"] = df.price / (12 * df.rent); df["log_ptr"] = np.log(df.ptr); df["gross_yield"] = 1 / df.ptr
     df["ret"] = df.price / g.price.shift(1) - 1 + (1 - opex) * 12 * df.rent / g.price.shift(1)
     for k in (1, 3):
-        df[f"dP{k}"], df[f"dR{k}"] = g.price.pct_change(k), g.rent.pct_change(k)
+        df[f"dP{k}"], df[f"dR{k}"] = g.price.pct_change(k, fill_method=None), g.rent.pct_change(k, fill_method=None)
     df["d_logptr3"] = df.log_ptr - g.log_ptr.shift(3)
     df["ptr_vs_own_hist"] = df.log_ptr - g.log_ptr.transform(lambda s: s.expanding().mean())
     df["ptr_vs_nat"] = df.log_ptr - df.groupby("year").log_ptr.transform("median")
@@ -554,6 +560,12 @@ Postcode costs use an average transfer tax of 5.5% (postcodes do not map one-to-
 """)
 code(r"""
 plz = build_panel(load_ahs("PLZ"), state_from_id=False)
+# East dummy for postcodes: the state of the nearest county centroid (same coordinate system). An x-coordinate
+# cut-off would mislabel 66 of 401 counties (eastern Bavaria vs western Thuringia and Saxony-Anhalt).
+from scipy.spatial import cKDTree
+_cc = county_raw.groupby("rid")[["target_x", "target_y"]].first()
+_, _nn = cKDTree(_cc.values).query(plz[["target_x", "target_y"]].values)
+plz["east"] = np.isin(_cc.index.str[:2].values[_nn], EAST_STATES).astype(int)
 BASE = "https://raw.githubusercontent.com/Ahlfeldt/AHS2023-toolkit/main/APPLICATIONS/DATA/INPUT"
 cov = pd.read_stata(download(f"{BASE}/postcode_covariats.dta", "postcode_covariats.dta"))
 sst = pd.read_stata(download(f"{BASE}/postcode_Siedlungsstrukturtyp.dta", "postcode_Siedlungsstrukturtyp.dta"))
