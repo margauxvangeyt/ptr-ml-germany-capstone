@@ -16,7 +16,7 @@ pip install -r requirements.txt
 jupyter nbconvert --to notebook --execute capstone.ipynb   # or: click the Colab badge above, Runtime → Run all
 ```
 
-In Colab, the first cell clones this repository so the notebook finds `data/` and `results/`. A full run takes about 20 minutes on a 4-core laptop and about 30 to 45 minutes on free Google Colab (2 cores). About two thirds of that is the Part A replication (2 targets x 20 country splits x 4 models). By default (`FAST = True` in the setup cell, section 0) the notebook loads those splits from `results/A1_splits_ptr_z.csv` and `results/A1_splits_ptr_raw.csv` instead of refitting them, which gives identical numbers in roughly a third of the time (about 10 to 15 minutes on free Colab). Set `FAST = False` to refit the replication from scratch; it prints its progress after every split. Either way, the notebook downloads all data from the original sources into `data/`, prints SHA-256 checksums, and writes every table to `results/` and every figure to `figures/`. Seeds are fixed (`SEED = 42`). Tree ensembles fit slightly differently across scikit-learn releases, so the setup cell installs scikit-learn 1.9.1 (the version behind the reported results) if another version is present.
+In Colab, the first cell clones this repository so the notebook finds `data/` and `results/`. A full run from scratch took about 12 minutes on a 2-core cloud machine; free Google Colab is slower. About two thirds of that is the Part A replication (2 targets x 20 country splits x 4 models). By default (`FAST = True` in the setup cell, section 0) the notebook loads those splits from `results/A1_splits_ptr_z.csv` and `results/A1_splits_ptr_raw.csv` instead of refitting them, which gives identical numbers (verified) in about 7 minutes on the same machine. Set `FAST = False` to refit the replication from scratch; it prints its progress after every split. Either way, the notebook downloads all data from the original sources into `data/`, prints SHA-256 checksums, and writes every table to `results/` and every figure to `figures/`. Seeds are fixed (`SEED = 42`). Tree ensembles fit slightly differently across scikit-learn releases, so the setup cell installs scikit-learn 1.9.1 (the version behind the reported results) if another version is present.
 
 | Data | Source | Notes |
 |---|---|---|
@@ -29,6 +29,7 @@ In Colab, the first cell clones this repository so the notebook finds `data/` an
 * **No look-ahead:** a signal formed with year-*t* data earns the return of year *t*+2 (one-year publication lag). Walk-forward training only uses targets realised by the decision date (an embargo of horizon + lag years). Section B.2 shows that ignoring the lag more than doubles the rank IC and fakes a profit.
 * **Costs:** buy side = state transfer tax (3.5–6.5%) + notary 2% + agent 3.57%; sell side 1%.
 * **Multiple testing:** every Part C variant is reported in `results/C1_ml_search.csv`, with the round in which it was added.
+* **Holding buffer:** the 40% buffer was fixed before any backtest; `results/D4_buffer_sensitivity.csv` reports every county signal with no buffer and 30%, 40% and 50% buffers.
 
 ## Course material used
 
