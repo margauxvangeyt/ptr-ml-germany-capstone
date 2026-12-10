@@ -19,7 +19,7 @@ md(r"""
 | C. ML search | Pre-declared, fully reported search for an ML edge (covariates, losses, value-trap veto, turnover control, structured forecasts) | Postcodes |
 | D. Robustness | Operating costs, regimes, index noise, bootstrap confidence intervals | Counties |
 
-**Running this notebook.** Run all cells top to bottom (about 10–15 minutes on a Colab CPU). Every table and figure in the manuscript is produced here. Data are downloaded from the original sources and cached in `data/`; file checksums are printed so the exact vintage is documented.
+**Running this notebook.** Run all cells top to bottom (about 7 minutes with the default `FAST = True`, about 12 minutes from scratch with `FAST = False`, measured on a 2-core machine; free Colab is slower). Every table and figure in the manuscript is produced here. Data are downloaded from the original sources and cached in `data/`; file checksums are printed so the exact vintage is documented.
 """)
 
 md("## 0. Setup and declared design parameters")
@@ -66,7 +66,7 @@ import shap
 warnings.filterwarnings("ignore")
 SEED = 42
 # FAST = True (default) loads the cached replication splits in results/ (A1_splits_*.csv) instead of refitting
-# 2 x 20 country splits x 4 models, the slowest step (about 25-40 minutes on free Colab). Numbers are identical.
+# 2 x 20 country splits x 4 models, the slowest step (about 5 of the 12 minutes of a full run on a 2-core machine). Numbers are identical.
 # Set FAST = False to refit the replication from scratch (progress is printed after every split).
 FAST = True
 FIG, DATA, OUT = Path("figures"), Path("data"), Path("results")
@@ -789,15 +789,15 @@ tabD3.pivot(index="Market type", columns="Signal", values="Excess net").style.fo
 
 md(r"""
 ---
-# Summary of findings (fill in from the tables above)
+# Summary of findings
 
-* **Replication.** On the paper's own target (raw PTR, held-out countries) the out-of-sample fit is not reproduced; it is reproduced only after standardising PTR within each country, which is my change. Linear models do about as well, results depend heavily on which countries are held out, and *levels* across countries are not predictable.
-* **Extension.** ML forecasts rank German regions' future relative returns significantly (positive rank IC in every year), but their gross edge is smaller than the simple yield rule's and is consumed by turnover. With German round-trip costs of about 10–13% (about 12% at the average transfer tax), the PTR rule with a holding buffer delivers the best net excess return.
-* **ML search.** No variant (covariates, losses, value-trap veto, smoothing, cost-aware ranking, structured rent-growth forecasts) beats the PTR rule net of costs. Rent growth is not predictable across postcodes.
+* **Replication.** On the paper's own target (raw PTR, held-out countries) the out-of-sample fit is not reproduced (boosted trees: median R² 0.04 over 20 splits, vs 0.48 in the paper); it is reproduced only after standardising PTR within each country, which is my change (trees 0.55, OLS 0.59). Linear models do about as well, results depend heavily on which countries are held out, and *levels* across countries are not predictable.
+* **Extension.** ML forecasts rank German regions' future relative returns significantly (positive rank IC in every year), but their gross edge is smaller than the simple yield rule's and is consumed by turnover. With German round-trip costs of about 10–13% (about 12% at the average transfer tax), the PTR rule with a 40% holding buffer delivers the best net excess return (+2.49% a year vs −1.10% for the ML ensemble; turnover 7.5% vs 39%). It wins at every buffer tested (none, 30%, 40%, 50%). On the Sharpe ratio the two are close (1.39 vs 1.44), and with nine test years the rule's own excess return is not statistically significant; its advantage over the ensemble is (90% interval +1.5% to +6.0%).
+* **ML search.** At postcode level the rule earns +2.90% a year net; no variant of 22 (covariates, losses, value-trap veto, smoothing, cost-aware ranking, structured rent-growth forecasts) beats the PTR rule net of costs. Rent growth is not predictable across postcodes.
 * **Limitations.** Index (not investable) returns; hedonic smoothing and estimation noise; only around 7–9 out-of-sample years; today's transfer-tax rates; the AHS vintage re-estimates history.
 
-# Use of generative AI (required statement)
-*To be completed by the author:* which tools were used (e.g. Claude for code scaffolding and drafting) and for what, and how the outputs were verified.
+# Use of generative AI
+I used Claude (Anthropic) throughout this project: to explain the methods and the project's logic to me, to search for literature and data sources, to improve and debug the code, and to write a first draft of the manuscript, which I then revised. To verify the outputs, I re-ran the full notebook from start to finish in a new session, opened through the public link without my account, and confirmed that it reproduces the reported results. I also had every reference and every number in the text checked against the original sources and the results files.
 
 # References
 Ahlfeldt, G., Heblich, S. & Seidel, T. (2023). Micro-geographic property price and rent indices. *Regional Science and Urban Economics* 98, 103836. · Gu, S., Kelly, B. & Xiu, D. (2020). Empirical Asset Pricing via Machine Learning. *RFS* 33(5). · Jordà, Ò., Schularick, M. & Taylor, A. (2017). Macrofinancial History and the New Business Cycle Facts. *NBER Macroeconomics Annual* 31. · Jordà, Ò., Knoll, K., Kuvshinov, D., Schularick, M. & Taylor, A. (2019). The Rate of Return on Everything. *QJE* 134(3). · López de Prado, M. (2018). *Advances in Financial Machine Learning*. Wiley. · Vogt, J. (2025). Understanding Price-to-Rent Ratios through Simulation-Based Distributions and Explainable Machine Learning. *Real Estate Management and Valuation* 33(3), 36–48.
